@@ -67,3 +67,33 @@ held-out acceptance, with strong handoff and memory controls, total acquisition 
 negative transfer and unaffected-task retention. No Context retrieval score is a
 claim of improved agent behaviour. Topic-aware conflict handling (#15) and measured
 retrieval scaling (#14) remain tracked; neither requires adding an agent runtime here.
+
+## Retrieval exclusions
+
+`ContextRequest.excluded_sources` accepts exact `SourceIdentity` pairs. Excluding
+`SourceIdentity(provider="A", source_id="42")` removes evidence with that primary
+or supporting reference before ranking. Provider B's source `42` stays eligible.
+The legacy `excluded_source_ids` filter intentionally excludes matching bare IDs
+across all providers. Both filters combine by union. Exclusions narrow retrieval
+and confer no authorisation. Hosts should use qualified exclusions for new calls.
+
+## Upgrade matrix
+
+| Caller / database | Schema 1 database | Schema 2 database |
+|---|---|---|
+| v0.1 binary | Original bare-ID permissions | Refuses unsupported schema |
+| v0.2 binary | Transactional automatic upgrade from original revision snapshots | Opens directly |
+
+| Serialised scope presented to v0.2 | Result |
+|---|---|
+| Schema 2 with qualified `allowed_sources` | Exact provider/source restrictions |
+| No schema tag, missing or null `allowed_source_ids` | Accepted with schema 2 defaults |
+| Explicit schema 1 tag | Validation error, host must reconstruct scope |
+| Non-null bare `allowed_source_ids`, including empty | Validation error |
+
+Stop all writers and make a consistent SQLite backup before opening with v0.2.
+A failed migration rolls back the index rebuild and schema version in one transaction
+and closes its connection. Repair the source snapshots or restore the backup before
+retrying. There is no automatic downgrade. To roll back binaries, restore the entire
+pre-upgrade backup with writers stopped. Preserve any post-upgrade writes separately
+through scoped exports before restoring. Hosts own backup retention and file access.

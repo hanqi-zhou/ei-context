@@ -196,3 +196,42 @@ def test_actor_principal_is_not_a_team(candidate):
                 "team_principal": "actor:alice",
             }
         )
+
+
+async def test_qualified_exclusions_match_primary_and_supporting_refs(scope, ref, now):
+    a = ref.model_copy(update={"provider": "A", "source_id": "42"})
+    b = ref.model_copy(update={"provider": "B", "source_id": "42"})
+    items = [
+        Evidence(
+            id=provider,
+            text="ledger",
+            source=source,
+            tenant_id=scope.tenant_id,
+            access_principals={f"actor:{scope.actor_id}"},
+        )
+        for provider, source in (("A", a), ("B", b))
+    ]
+    mixed = items[1].model_copy(update={"id": "mixed", "source_refs": (a,)})
+
+    class RecordingRanker:
+        def rank(self, query, evidence, *, workstream):
+            assert {e.id for e in evidence} == {"B"}
+            return [(e, 1.0, "allowed") for e in evidence]
+
+    engine = ContextEngine(
+        [InMemoryProvider("fixture", [*items, mixed])],
+        ranker=RecordingRanker(),
+        clock=lambda: now,
+    )
+    request = ContextRequest(query="ledger", scope=scope, excluded_sources={a.identity})
+    request = ContextRequest.model_validate_json(request.model_dump_json())
+    result = await engine.prepare(request)
+    assert [s.evidence_id for s in result.selected] == ["B"]
+    # Legacy callers retain their explicit cross-provider bare-ID semantics.
+    legacy = ContextEngine([InMemoryProvider("fixture", items)])
+    assert not (await legacy.prepare(ContextRequest(
+        query="ledger", scope=scope, excluded_source_ids={"42"}
+    ))).selected
+    assert not (await legacy.prepare(request.model_copy(update={
+        "excluded_source_ids": frozenset({"42"})
+    }))).selected

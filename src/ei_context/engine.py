@@ -109,8 +109,12 @@ class ContextEngine:
                                     f"provider {provider.provider_id}: inaccessible result rejected"
                                 )
                                 continue
-                            ids = {r.source_id for r in (item.source, *item.source_refs)}
-                            if ids & request.excluded_source_ids:
+                            refs = (item.source, *item.source_refs)
+                            if any(
+                                ref.identity in request.excluded_sources
+                                or ref.source_id in request.excluded_source_ids
+                                for ref in refs
+                            ):
                                 continue
                             safe.append(item.model_copy(deep=True))
                         except (ValidationError, TypeError):

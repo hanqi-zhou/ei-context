@@ -113,6 +113,8 @@ class ContextRequest(Model):
     token_budget: int = Field(default=4000, gt=0, le=1_000_000)
     max_items: int = Field(default=20, gt=0, le=1000)
     provider_ids: tuple[Identifier, ...] | None = None
+    excluded_sources: frozenset[SourceIdentity] = frozenset()
+    # Legacy filter deliberately matches this ID across every provider.
     excluded_source_ids: frozenset[Identifier] = frozenset()
 
     @field_validator("query")
